@@ -4,6 +4,9 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import { isOriginAllowed } from './common/security/cors-origin';
+import { RATE_LIMIT_RULES, buildRateLimiter } from './common/security/rate-limits';
+import { applyUploadHeaders } from './common/security/upload-headers';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -13,32 +16,25 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
+  const isProduction = process.env.NODE_ENV === 'production';
   const rawOrigins = process.env.ALLOWED_ORIGINS || '';
   const allowedOrigins = rawOrigins.split(',').map((o) => o.trim()).filter(Boolean);
+  if (allowedOrigins.length === 0 && isProduction) {
+    logger.warn('ALLOWED_ORIGINS is not set: any website may call this API from a browser. Set it to your frontend URL(s).');
+  }
 
   app.enableCors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (mobile apps, curl, server-to-server)
-      if (!origin) return callback(null, true);
-
-      // Safe matching for dev, tunnels, localhost, and explicit origins
-      const isAllowed =
-        origin.includes('localhost') ||
-        origin.includes('127.0.0.1') ||
-        origin.includes('trycloudflare.com') ||
-        /^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(origin) ||
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin);
-
-      if (isAllowed) {
-        callback(null, true);
-      } else {
-        callback(null, true); // Fallback: allow to prevent breaking dev workflows
-      }
+      callback(null, isOriginAllowed(origin, allowedOrigins, isProduction));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
   });
+
+  // Brute-force and spam limits (per client IP; `trust proxy` is set above).
+  for (const rule of RATE_LIMIT_RULES) {
+    app.use(rule.path, buildRateLimiter(rule));
+  }
 
   // Global ValidationPipe — safely transform without stripping undecorated fields
   app.useGlobalPipes(
@@ -51,7 +47,8 @@ async function bootstrap() {
 
   // Serve uploaded images statically
   app.useStaticAssets(join(__dirname, '..', 'uploads'), {
-    prefix: '/uploads/'
+    prefix: '/uploads/',
+    setHeaders: (res, filePath) => applyUploadHeaders(res, filePath)
   });
 
   const port = Number(process.env.PORT) || 4000;

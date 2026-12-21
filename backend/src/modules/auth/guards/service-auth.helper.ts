@@ -74,26 +74,12 @@ export function normalizeIp(rawIp: string): string {
 }
 
 /**
- * Extracts client IP considering x-forwarded-for, req.ip and socket address.
+ * Extracts the client IP from req.ip (which Express resolves using `trust proxy`)
+ * or the socket address. The X-Forwarded-For and X-Real-IP headers are NOT read
+ * here: the first X-Forwarded-For entry is written by the client, so trusting it
+ * lets anyone claim an allowed address such as 127.0.0.1.
  */
 export function extractClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    const rawForwarded = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    const firstIp = rawForwarded.split(',')[0].trim();
-    if (firstIp) {
-      return normalizeIp(firstIp);
-    }
-  }
-
-  const realIp = req.headers['x-real-ip'];
-  if (realIp) {
-    const rawReal = Array.isArray(realIp) ? realIp[0] : realIp;
-    if (rawReal) {
-      return normalizeIp(rawReal);
-    }
-  }
-
   const expressIp = typeof req.ip === 'string' ? req.ip : '';
   const remoteAddress =
     typeof req.socket?.remoteAddress === 'string'

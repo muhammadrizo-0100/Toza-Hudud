@@ -6,7 +6,8 @@ import {
   Body,
   UseInterceptors,
   UploadedFiles,
-  BadRequestException
+  BadRequestException,
+  NotFoundException
 } from '@nestjs/common';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { RequestsService } from '../requests/requests.service';
@@ -14,6 +15,7 @@ import { DistrictsService } from '../districts/districts.service';
 import { MahallasService } from '../mahallas/mahallas.service';
 import { multerPhotoOptions } from '../requests/upload.helper';
 import { RequestSource } from '../../database/entities/request.entity';
+import { phoneTail } from './phone-tail';
 
 export class PublicRequestDto {
   districtId!: number;
@@ -95,32 +97,30 @@ export class PublicApiController {
     };
   }
 
+  /**
+   * Public status tracking. The phone number the citizen used is the proof of
+   * ownership: without a full matching number nothing is returned, so request IDs
+   * cannot be walked one by one and a partial number cannot list other people's
+   * reports. With `id` as well, only that request is returned (404 when the
+   * number does not match, same as when the request does not exist).
+   */
   @Get('track')
   async trackRequest(
     @Query('phone') phone?: string,
     @Query('id') id?: string
   ) {
-    if (!phone && !id) {
-      throw new BadRequestException('Murojaat ID yoki telefon raqam kiritilishi kerak');
+    const tail = phoneTail(phone);
+    if (!tail) {
+      throw new BadRequestException('Telefon raqamingizni to‘liq kiriting');
     }
 
-    if (id) {
-      const request = await this.requestsService.findOne(Number(id));
-      return {
-        id: request.id,
-        status: request.status,
-        mahallaName: request.mahallaName,
-        address: request.address,
-        beforePhotoUrl: request.beforePhotoUrl,
-        afterPhotoUrl: request.afterPhotoUrl,
-        createdAt: request.createdAt,
-        completedAt: request.completedAt
-      };
+    const requestId = id ? Number(id) : undefined;
+    if (id && (!Number.isInteger(requestId) || (requestId as number) <= 0)) {
+      throw new BadRequestException('Murojaat ID noto‘g‘ri');
     }
 
-    // By phone
-    const res = await this.requestsService.findAll({ search: phone, limit: 10 });
-    return res.items.map((it) => ({
+    const rows = await this.requestsService.findByCitizenPhone(tail, requestId);
+    const tracked = rows.map((it) => ({
       id: it.id,
       status: it.status,
       mahallaName: it.mahallaName,
@@ -130,5 +130,11 @@ export class PublicApiController {
       createdAt: it.createdAt,
       completedAt: it.completedAt
     }));
+
+    if (requestId) {
+      if (tracked.length === 0) throw new NotFoundException('Murojaat topilmadi');
+      return tracked[0];
+    }
+    return tracked;
   }
 }

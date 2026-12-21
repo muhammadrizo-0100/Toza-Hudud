@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { JwtPayload } from '../types/jwt-payload.type';
+import { resolveJwtSecret } from '../jwt-secret';
 import { AdminRole } from '../../../database/entities/admin.entity';
 import {
   extractClientIp,
@@ -40,10 +41,10 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const secret = this.configService.get<string>(
-        'JWT_SECRET',
-        'toza_hudud_jwt_secret_key_2026_super_secure'
-      );
+      const secret = resolveJwtSecret({
+        JWT_SECRET: this.configService.get<string>('JWT_SECRET'),
+        NODE_ENV: this.configService.get<string>('NODE_ENV')
+      });
       const payload = this.jwtService.verify<JwtPayload>(token, { secret });
       request.user = payload;
       return true;
