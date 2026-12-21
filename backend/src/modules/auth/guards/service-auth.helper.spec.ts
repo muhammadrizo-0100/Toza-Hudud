@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert';
-import { Request } from 'express';
+import * as http from 'node:http';
+import express, { Request } from 'express';
 import {
   extractClientIp,
   extractServiceCandidate,
@@ -75,18 +76,43 @@ describe('service-auth.helper', () => {
   });
 
   describe('extractClientIp', () => {
-    it('should extract first IP from x-forwarded-for header', () => {
+    it('should ignore a client-written x-forwarded-for and use the address Express resolved', () => {
       const req = {
-        headers: { 'x-forwarded-for': '203.0.113.195, 70.41.3.18, 150.172.238.178' }
+        headers: { 'x-forwarded-for': '127.0.0.1, 70.41.3.18' },
+        ip: '203.0.113.7'
       } as unknown as Request;
-      assert.strictEqual(extractClientIp(req), '203.0.113.195');
+      assert.strictEqual(extractClientIp(req), '203.0.113.7');
     });
 
-    it('should fallback to x-real-ip when x-forwarded-for is missing', () => {
+    it('should ignore x-real-ip', () => {
       const req = {
-        headers: { 'x-real-ip': '198.51.100.42' }
+        headers: { 'x-real-ip': '127.0.0.1' },
+        ip: '198.51.100.42'
       } as unknown as Request;
       assert.strictEqual(extractClientIp(req), '198.51.100.42');
+    });
+
+    it('should not let a spoofed header pass the IP allow-list behind a proxy', async () => {
+      const app = express();
+      app.set('trust proxy', 1);
+      app.get('/ip', (req, res) => {
+        res.json({ ip: extractClientIp(req), allowed: isClientIpAllowed(extractClientIp(req), '127.0.0.1') });
+      });
+      const server = await new Promise<http.Server>((resolve) => {
+        const s = app.listen(0, '127.0.0.1', () => resolve(s));
+      });
+      try {
+        const port = (server.address() as { port: number }).port;
+        // A real proxy appends the address it saw, after whatever the client wrote.
+        const res = await fetch(`http://127.0.0.1:${port}/ip`, {
+          headers: { 'x-forwarded-for': '127.0.0.1, 203.0.113.99' }
+        });
+        const body = (await res.json()) as { ip: string; allowed: boolean };
+        assert.strictEqual(body.ip, '203.0.113.99');
+        assert.strictEqual(body.allowed, false);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
     });
 
     it('should fallback to req.ip if headers are missing', () => {

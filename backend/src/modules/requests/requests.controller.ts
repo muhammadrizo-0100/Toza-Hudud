@@ -21,6 +21,14 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 import { RequestStatus, RequestSource } from '../../database/entities/request.entity';
+import { AdminRole } from '../../database/entities/admin.entity';
+import {
+  REQUEST_REVIEW_ROLES,
+  assertCanCreateInDistrict,
+  assertCanModifyRequest,
+  assertCanViewRequest,
+  assertWorkerInRequestDistrict
+} from './requests-access.helper';
 
 export class CreateRequestDto {
   districtId!: number;
@@ -72,15 +80,22 @@ export class RequestsController {
 
   @Get('map')
   @UseGuards(JwtAuthGuard)
-  async getMapPoints(@Query('districtId') districtId?: string) {
-    const parsedId = districtId ? Number(districtId) : undefined;
-    return this.requestsService.getMapPoints(parsedId);
+  async getMapPoints(
+    @Query('districtId') districtId?: string,
+    @CurrentUser() user?: JwtPayload | null
+  ) {
+    const requestedId = districtId ? Number(districtId) : undefined;
+    // Everyone except SuperAdmin (and the dashboard service) sees only their own district.
+    const scopedId = user && user.role !== AdminRole.SUPERADMIN ? (user.districtId ?? -1) : requestedId;
+    return this.requestsService.getMapPoints(scopedId);
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async getRequest(@Param('id', ParseIntPipe) id: number) {
-    return this.requestsService.findOne(id);
+  async getRequest(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtPayload) {
+    const request = await this.requestsService.findOne(id);
+    assertCanViewRequest(request, user);
+    return request;
   }
 
   // FIX: Added JwtAuthGuard — upload endpoint was completely public,
@@ -109,6 +124,8 @@ export class RequestsController {
     @CurrentUser() user: JwtPayload,
     @UploadedFile() file?: Express.Multer.File
   ) {
+    assertCanCreateInDistrict(Number(body.districtId), user);
+
     let photoUrl = '';
     if (file) {
       photoUrl = `/uploads/${file.filename}`;
@@ -140,11 +157,16 @@ export class RequestsController {
 
   @Patch(':id/assign')
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(...REQUEST_REVIEW_ROLES)
   async assignWorker(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseIntPipe) id: number,
     @Body('workerId', ParseIntPipe) workerId: number
   ) {
+    const request = await this.requestsService.findOne(id);
+    const worker = await this.requestsService.findWorkerOrFail(workerId);
+    assertCanModifyRequest(request, user);
+    assertWorkerInRequestDistrict(request, worker);
     return this.requestsService.assignWorker(id, workerId, user.id);
   }
 
@@ -159,6 +181,7 @@ export class RequestsController {
     @Body('afterPhotoUrl') afterPhotoUrl?: string,
     @UploadedFile() file?: Express.Multer.File
   ) {
+    assertCanModifyRequest(await this.requestsService.findOne(id), user);
     const url = file ? `/uploads/${file.filename}` : afterPhotoUrl;
     if (!url) {
       throw new BadRequestException('Tozalangan joyning rasmi (afterPhoto) majburiy');
@@ -168,20 +191,24 @@ export class RequestsController {
 
   @Patch(':id/verify')
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(...REQUEST_REVIEW_ROLES)
   async verifyWork(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseIntPipe) id: number
   ) {
+    assertCanModifyRequest(await this.requestsService.findOne(id), user);
     return this.requestsService.verifyWork(id, user.id);
   }
 
   @Patch(':id/reject')
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(...REQUEST_REVIEW_ROLES)
   async rejectWork(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseIntPipe) id: number,
     @Body('reason') reason?: string
   ) {
+    assertCanModifyRequest(await this.requestsService.findOne(id), user);
     return this.requestsService.rejectWork(id, reason, user.id);
   }
 }

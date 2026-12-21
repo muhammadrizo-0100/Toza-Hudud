@@ -45,3 +45,13 @@ Aholi murojaatlarini qabul qilish, chiqindi tozalash jarayonini monitoring qilis
    ```bash
    docker compose up -d
    ```
+
+---
+
+## Production eslatmalari
+
+- `JWT_SECRET` majburiy: productionda o‘rnatilmasa server ishga tushmaydi. Repoda ilgari yozilgan qiymatdan foydalanmang, yangi tasodifiy kalit yarating.
+- `DB_SYNCHRONIZE`: productionda baza sxemasi avtomatik o‘zgarmaydi. Bo‘sh bazada jadvallarni yaratish uchun uni bir marta `true` qilib ishga tushiring va keyin olib tashlang.
+- `ALLOWED_ORIGINS`: frontend manzil(lar)ini vergul bilan yozing. Bo‘sh qoldirilsa, istalgan sayt API ga brauzerdan murojaat qila oladi.
+- Ochiq `/api/public/track` endi to‘liq telefon raqamni talab qiladi.
+- `npm test` (backend papkasida) loyihani build qilib, barcha `*.spec.ts` testlarini ishga tushiradi.

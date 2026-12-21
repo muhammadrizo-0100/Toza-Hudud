@@ -49,6 +49,26 @@ export class RequestsService {
     return item;
   }
 
+  async findWorkerOrFail(workerId: number): Promise<WorkerEntity> {
+    const worker = await this.workerRepo.findOne({ where: { id: workerId } });
+    if (!worker) throw new NotFoundException(`Xodim #${workerId} topilmadi`);
+    return worker;
+  }
+
+  /**
+   * Public status tracking: a citizen proves ownership with the phone number they
+   * used. Matches the last 9 digits, whatever the stored formatting is.
+   */
+  async findByCitizenPhone(phoneTail: string, requestId?: number): Promise<RequestEntity[]> {
+    const qb = this.requestRepo
+      .createQueryBuilder('r')
+      .where("RIGHT(REGEXP_REPLACE(r.citizenPhone, '[^0-9]', '', 'g'), 9) = :phoneTail", { phoneTail })
+      .orderBy('r.createdAt', 'DESC')
+      .take(10);
+    if (requestId) qb.andWhere('r.id = :requestId', { requestId });
+    return qb.getMany();
+  }
+
   async create(input: CreateRequestInput, actorAdminId?: number): Promise<RequestEntity> {
     if (!input.beforePhotoUrl) {
       throw new BadRequestException('Chiqindining rasmi yuklanishi shart');

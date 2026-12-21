@@ -9,6 +9,7 @@ import {
   RequestEntity,
   NotificationEntity
 } from './entities';
+import { shouldSynchronizeSchema } from './schema-sync';
 
 @Module({
   imports: [
@@ -30,7 +31,10 @@ import {
           RequestEntity,
           NotificationEntity
         ],
-        synchronize: true, // Auto-schema sync in development
+        synchronize: shouldSynchronizeSchema({
+          DB_SYNCHRONIZE: config.get<string>('DB_SYNCHRONIZE'),
+          NODE_ENV: config.get<string>('NODE_ENV')
+        }),
         logging: config.get<string>('DB_LOGGING') === 'true'
       })
     })
