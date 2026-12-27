@@ -38,6 +38,8 @@ export function useDashboardSocket(user: AdminUser | null) {
     const socket: Socket = io({
       transports: ['websocket', 'polling'],
       withCredentials: true,
+      // The server picks what to send from this token, read again on every reconnect.
+      auth: (cb) => cb({ token: localStorage.getItem('toza_hudud_token') }),
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
@@ -45,17 +47,7 @@ export function useDashboardSocket(user: AdminUser | null) {
       timeout: 10000
     });
 
-    const doSubscribe = () => {
-      socket.emit('subscribe', {
-        role: user.role,
-        districtId: user.districtId,
-        adminId: user.id
-      });
-    };
-
-    socket.on('connect', doSubscribe);
     socket.on('reconnect', () => {
-      doSubscribe();
       dispatch(baseApi.util.invalidateTags(['NOTIFICATIONS', 'REQUESTS', 'STATS']));
     });
 
