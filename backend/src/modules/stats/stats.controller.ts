@@ -3,6 +3,9 @@ import { StatsService } from './stats.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { AdminRole } from '../../database/entities/admin.entity';
 
 @Controller('stats')
 @UseGuards(JwtAuthGuard)
@@ -20,6 +23,8 @@ export class StatsController {
     return this.statsService.getMyAccountStats(user, parsedAdminId, parsedDistrictId);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(AdminRole.SUPERADMIN, AdminRole.MANAGER)
   @Get('insights')
   async getInsights(
     @CurrentUser() user: JwtPayload,
@@ -31,6 +36,8 @@ export class StatsController {
     return this.statsService.getSystemInsights(user, parsedId, startDate, endDate);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(AdminRole.SUPERADMIN, AdminRole.MANAGER)
   @Get()
   async getStats(
     @CurrentUser() user: JwtPayload,

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { RequestEntity, RequestStatus } from '../../database/entities/request.entity';
 import { AdminEntity, AdminRole } from '../../database/entities/admin.entity';
@@ -12,6 +13,14 @@ export async function computeAccountStats(
   targetAdminId?: number,
   targetDistrictId?: number
 ) {
+  // Only a SuperAdmin (and the read-only dashboard service) may pick whose account to see.
+  const isSuperAdmin = user.role === AdminRole.SUPERADMIN;
+  const otherAdmin = targetAdminId !== undefined && targetAdminId !== user.id;
+  const otherDistrict = targetDistrictId !== undefined && targetDistrictId !== user.districtId;
+  if (!isSuperAdmin && (otherAdmin || otherDistrict)) {
+    throw new ForbiddenException('Faqat o‘z hisobingiz ma’lumotini ko‘ra olasiz');
+  }
+
   const effectiveAdminId = targetAdminId || (user.id !== 0 ? user.id : undefined);
   let admin = effectiveAdminId
     ? await adminRepo.findOne({
@@ -21,7 +30,7 @@ export async function computeAccountStats(
     : null;
 
   const districtIdForLookup = targetDistrictId ?? (user.districtId || undefined);
-  if (!admin && districtIdForLookup) {
+  if (!admin && isSuperAdmin && districtIdForLookup) {
     admin = await adminRepo.findOne({
       where: { districtId: districtIdForLookup, role: AdminRole.MANAGER },
       relations: ['district']

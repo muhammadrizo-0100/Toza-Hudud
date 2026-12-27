@@ -3,6 +3,8 @@ import { RequestEntity } from '../../database/entities/request.entity';
 import { DistrictEntity } from '../../database/entities/district.entity';
 import { AdminRole } from '../../database/entities/admin.entity';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
+import { countByMahalla, toChartSlices } from './mahalla-counts';
+import { createdWithin, parseDateRange, tashkentDay, trendDays } from './date-range';
 
 export async function computeDashboardStats(
   requestRepo: Repository<RequestEntity>,
@@ -17,10 +19,12 @@ export async function computeDashboardStats(
       ? user.districtId
       : selectedDistrictId;
 
+  const range = parseDateRange(startDate, endDate);
+  const period = createdWithin(range);
+
   const qb = requestRepo.createQueryBuilder('r');
   if (districtId) qb.where('r.district_id = :districtId', { districtId });
-  if (startDate) qb.andWhere('r.created_at >= :startDate', { startDate: new Date(startDate) });
-  if (endDate) qb.andWhere('r.created_at <= :endDate', { endDate: new Date(endDate) });
+  qb.andWhere(period.condition, period.params);
 
   const [countsRaw, avgResRaw] = await Promise.all([
     qb
@@ -36,6 +40,7 @@ export async function computeDashboardStats(
       .select("AVG(EXTRACT(EPOCH FROM (COALESCE(r.completed_at, r.updated_at) - r.created_at)) / 3600)", 'avgHours')
       .where("r.status = 'completed'")
       .andWhere(districtId ? 'r.district_id = :districtId' : '1=1', { districtId })
+      .andWhere(period.condition, period.params)
       .getRawOne()
   ]);
 
@@ -47,37 +52,24 @@ export async function computeDashboardStats(
   const rejectedCount = Number(countsRaw?.rejected || 0);
   const avgResolutionHours = avgResRaw?.avgHours ? Number(Number(avgResRaw.avgHours).toFixed(1)) : 0;
 
-  const daysCount = 7;
-  const now = new Date();
   const monthsUz = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
-  const dateList: Array<{ date: string; dateLabel: string }> = [];
-
-  for (let i = daysCount - 1; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    dateList.push({ date: `${yyyy}-${mm}-${dd}`, dateLabel: `${d.getDate()} ${monthsUz[d.getMonth()]}` });
-  }
+  const days = trendDays(range);
+  const dateList = days.map((date) => ({ date, dateLabel: `${Number(date.slice(8, 10))} ${monthsUz[Number(date.slice(5, 7)) - 1]}` }));
+  const createdDay = "TO_CHAR(r.created_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD')";
 
   const dailyQb = requestRepo
     .createQueryBuilder('r')
-    .select("TO_CHAR(r.created_at, 'YYYY-MM-DD')", 'date')
+    .select(createdDay, 'date')
     .addSelect('COUNT(*)', 'total')
     .addSelect("COUNT(CASE WHEN r.status = 'completed' THEN 1 END)", 'completed')
     .addSelect("COUNT(CASE WHEN r.status IN ('new', 'in_progress', 'submitted') THEN 1 END)", 'active')
     .where(districtId ? 'r.district_id = :districtId' : '1=1', { districtId });
 
-  if (startDate) {
-    dailyQb.andWhere('r.created_at >= :startDate', { startDate: new Date(startDate) });
-  } else {
-    dailyQb.andWhere('r.created_at >= :sinceDate', { sinceDate: new Date(now.getTime() - daysCount * 24 * 60 * 60 * 1000) });
-  }
-  if (endDate) {
-    dailyQb.andWhere('r.created_at <= :endDate', { endDate: new Date(endDate) });
-  }
+  dailyQb.andWhere(period.condition, period.params);
+  // Without a chosen start, only the days on the chart are read.
+  if (!range.start) dailyQb.andWhere('r.created_at >= :since', { since: new Date(`${days[0] ?? tashkentDay(new Date())}T00:00:00+05:00`) });
 
-  const dailyRaw = await dailyQb.groupBy("TO_CHAR(r.created_at, 'YYYY-MM-DD')").orderBy('date', 'ASC').getRawMany();
+  const dailyRaw = await dailyQb.groupBy(createdDay).orderBy('date', 'ASC').getRawMany();
   const rawMap = new Map<string, { total: number; completed: number; active: number }>();
   dailyRaw.forEach((row) => {
     rawMap.set(row.date, { total: Number(row.total || 0), completed: Number(row.completed || 0), active: Number(row.active || 0) });
@@ -91,15 +83,18 @@ export async function computeDashboardStats(
   const mahallaQb = requestRepo
     .createQueryBuilder('r')
     .leftJoin('r.mahalla', 'm')
-    .select("COALESCE(r.mahalla_name, m.name, 'Boshqa')", 'name')
-    .addSelect('COUNT(*)', 'value')
+    .leftJoin('r.district', 'd')
+    .select('r.district_id', 'districtId')
+    .addSelect('d.name', 'districtName')
+    .addSelect('m.name', 'mahalla')
+    .addSelect('r.mahalla_name', 'typed')
+    .addSelect('COUNT(*)', 'total')
     .where(districtId ? 'r.district_id = :districtId' : '1=1', { districtId });
 
-  if (startDate) mahallaQb.andWhere('r.created_at >= :startDate', { startDate: new Date(startDate) });
-  if (endDate) mahallaQb.andWhere('r.created_at <= :endDate', { endDate: new Date(endDate) });
+  mahallaQb.andWhere(period.condition, period.params);
 
-  const mahallaRaw = await mahallaQb.groupBy("COALESCE(r.mahalla_name, m.name, 'Boshqa')").orderBy('value', 'DESC').limit(10).getRawMany();
-  const mahallaBreakdown = mahallaRaw.map((row) => ({ name: row.name, value: Number(row.value || 0) }));
+  const mahallaRaw = await mahallaQb.groupBy('r.district_id').addGroupBy('d.name').addGroupBy('m.name').addGroupBy('r.mahalla_name').getRawMany();
+  const mahallaBreakdown = toChartSlices(countByMahalla(mahallaRaw)).slice(0, 10);
 
   const wasteQb = requestRepo
     .createQueryBuilder('r')
@@ -107,8 +102,7 @@ export async function computeDashboardStats(
     .addSelect('COUNT(*)', 'cnt')
     .where(districtId ? 'r.district_id = :districtId' : '1=1', { districtId });
 
-  if (startDate) wasteQb.andWhere('r.created_at >= :startDate', { startDate: new Date(startDate) });
-  if (endDate) wasteQb.andWhere('r.created_at <= :endDate', { endDate: new Date(endDate) });
+  wasteQb.andWhere(period.condition, period.params);
 
   const wasteRaw = await wasteQb.groupBy("COALESCE(r.waste_type, 'maishiy')").getRawMany();
   const wasteCounts: Record<string, number> = { maishiy: 0, qurilish: 0, xazon: 0, katta_hajmli: 0, noqonuniy: 0 };
@@ -147,6 +141,7 @@ export async function computeDashboardStats(
       .addSelect('COUNT(*)', 'total')
       .addSelect("COUNT(CASE WHEN r.status = 'completed' THEN 1 END)", 'completed')
       .addSelect("COUNT(CASE WHEN r.status IN ('new', 'in_progress', 'submitted') THEN 1 END)", 'active')
+      .where(period.condition, period.params)
       .groupBy('r.district_id')
       .getRawMany();
 

@@ -129,7 +129,7 @@ export class WorkerBotService {
       const fromId = ctx.from?.id;
       const session = fromId ? workerSessions.get(fromId) : null;
       if (session?.step === 'await_after_photo' && session.activeRequestId && fromId) {
-        await handleWorkerPhotoSubmission(ctx, fromId, session, workerSessions, this.requestsService, this.logger);
+        await handleWorkerPhotoSubmission(ctx, fromId, session, workerSessions, this.requestsService, this.logger, this.workerAuthService);
       }
     });
 

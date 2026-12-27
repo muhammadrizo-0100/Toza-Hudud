@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { AdminEntity, AdminRole } from '../../database/entities/admin.entity';
 import { JwtPayload } from './types/jwt-payload.type';
+import { resolveInitialAdminPassword } from './initial-admin-password';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -23,7 +24,11 @@ export class AuthService implements OnModuleInit {
   async seedDefaultAdmin(): Promise<void> {
     const count = await this.adminRepo.count();
     if (count === 0) {
-      const passwordHash = await bcrypt.hash('admin123', 10);
+      const { password, generated } = resolveInitialAdminPassword({
+        INITIAL_ADMIN_PASSWORD: process.env.INITIAL_ADMIN_PASSWORD,
+        NODE_ENV: process.env.NODE_ENV
+      });
+      const passwordHash = await bcrypt.hash(password, 10);
       const superAdmin = this.adminRepo.create({
         username: 'admin',
         passwordHash,
@@ -34,7 +39,11 @@ export class AuthService implements OnModuleInit {
         isActive: true
       });
       await this.adminRepo.save(superAdmin);
-      this.logger.log('Default SuperAdmin account created: admin / admin123');
+      this.logger.log(
+        generated
+          ? `SuperAdmin account created: admin / ${password} (shown only now, change it after signing in)`
+          : 'SuperAdmin account created: admin, password taken from INITIAL_ADMIN_PASSWORD'
+      );
     }
   }
 
@@ -68,10 +77,6 @@ export class AuthService implements OnModuleInit {
     }
 
     let isMatch = await bcrypt.compare(cleanPass, admin.passwordHash);
-    // If it's the superadmin account, accept either 'admin123' or 'superadmin123'
-    if (!isMatch && admin.role === AdminRole.SUPERADMIN && (cleanPass === 'admin123' || cleanPass === 'superadmin123')) {
-      isMatch = true;
-    }
 
     // If password failed on legacy account, try checking paired official manager account
     if (!isMatch && rawUsername.endsWith('_admin')) {

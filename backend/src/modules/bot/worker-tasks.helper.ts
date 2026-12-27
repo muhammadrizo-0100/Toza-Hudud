@@ -114,7 +114,8 @@ export async function handleWorkerPhotoSubmission(
   session: WorkerSession,
   sessions: Map<number, WorkerSession>,
   requestsService: RequestsService,
-  logger: Logger
+  logger: Logger,
+  workerAuthService: WorkerAuthService
 ): Promise<void> {
   const reqId = session.activeRequestId!;
   let request;
@@ -123,6 +124,15 @@ export async function handleWorkerPhotoSubmission(
   } catch {
     sessions.delete(fromId);
     await ctx.reply('Topshiriq topilmadi.', { reply_markup: WORKER_KEYBOARD.reply_markup });
+    return;
+  }
+
+  // The task may have been given to someone else after this worker pressed the button.
+  const { admin, worker } = await workerAuthService.findWorkerOrAdminByTelegramId(String(fromId));
+  const workerId = worker?.id || admin?.workerId;
+  if (workerId && request.assignedWorkerId && request.assignedWorkerId !== workerId) {
+    sessions.delete(fromId);
+    await ctx.reply(`⚠️ Topshiriq #${reqId} endi sizga biriktirilmagan.`, { reply_markup: WORKER_KEYBOARD.reply_markup });
     return;
   }
 

@@ -3,15 +3,12 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
-  ConflictException,
-  Logger,
-  OnModuleInit
+  ConflictException
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { AdminEntity, AdminRole } from '../../database/entities/admin.entity';
-import { DistrictEntity } from '../../database/entities/district.entity';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 import { CreateAdminDto } from './dto/create-admin.dto';
 import { UpdateAdminDto } from './dto/update-admin.dto';
@@ -19,48 +16,11 @@ import { UpdateAdminDto } from './dto/update-admin.dto';
 export type SanitizedAdmin = Omit<AdminEntity, 'passwordHash'>;
 
 @Injectable()
-export class AdminsService implements OnModuleInit {
-  private readonly logger = new Logger(AdminsService.name);
-
+export class AdminsService {
   constructor(
     @InjectRepository(AdminEntity)
-    private readonly adminRepo: Repository<AdminEntity>,
-    @InjectRepository(DistrictEntity)
-    private readonly districtRepo: Repository<DistrictEntity>
+    private readonly adminRepo: Repository<AdminEntity>
   ) {}
-
-  async onModuleInit(): Promise<void> {
-    // Demo seed disabled for clean testing from 0
-  }
-
-  async seedDistrictManagers(): Promise<void> {
-    const districts = await this.districtRepo.find();
-    if (districts.length === 0) return;
-
-    for (const d of districts) {
-      const code = d.code.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const defaultUsername = `${code}_admin`;
-      const exists = await this.adminRepo.findOne({
-        where: { username: defaultUsername }
-      });
-
-      if (!exists) {
-        const passwordHash = await bcrypt.hash('admin123', 10);
-        const manager = this.adminRepo.create({
-          username: defaultUsername,
-          passwordHash,
-          fullName: `${d.name} Tozalik Bo'limi Boshlig'i`,
-          phone: '+998901234567',
-          jobTitle: `${d.name} sanitariya-tozalash rahbari`,
-          role: AdminRole.MANAGER,
-          districtId: d.id,
-          isActive: true
-        });
-        await this.adminRepo.save(manager);
-        this.logger.log(`Default Manager created for ${d.name}: ${defaultUsername} / admin123`);
-      }
-    }
-  }
 
   private sanitize(admin: AdminEntity): SanitizedAdmin {
     const { passwordHash: _hash, ...rest } = admin;

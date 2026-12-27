@@ -1,8 +1,19 @@
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { RequestEntity, RequestStatus } from '../../database/entities/request.entity';
 import { NotificationEntity } from '../../database/entities/notification.entity';
 import { WorkerEntity } from '../../database/entities/worker.entity';
+
+// The row stays locked until the transaction ends, so two people acting on one
+// request are handled one after the other and the second sees the new status.
+async function findForUpdate(manager: EntityManager, requestId: number): Promise<RequestEntity> {
+  const request = await manager.findOne(RequestEntity, {
+    where: { id: requestId },
+    lock: { mode: 'pessimistic_write' }
+  });
+  if (!request) throw new NotFoundException(`Murojaat #${requestId} topilmadi`);
+  return request;
+}
 
 export async function executeAssignWorker(
   dataSource: DataSource,
@@ -10,8 +21,14 @@ export async function executeAssignWorker(
   worker: WorkerEntity
 ): Promise<{ saved: RequestEntity; isReassignment: boolean; notifToEmit: NotificationEntity | null }> {
   return dataSource.transaction(async (manager) => {
-    const request = await manager.findOne(RequestEntity, { where: { id: requestId } });
-    if (!request) throw new NotFoundException(`Murojaat #${requestId} topilmadi`);
+    const request = await findForUpdate(manager, requestId);
+
+    if (request.status === RequestStatus.COMPLETED) {
+      throw new BadRequestException('Yakunlangan murojaatni xodimga biriktirib bo‘lmaydi');
+    }
+    if (request.status === RequestStatus.SUBMITTED) {
+      throw new BadRequestException('Hisobot tekshiruvda: avval ishni tasdiqlang yoki rad eting');
+    }
 
     const isReassigned = request.status === RequestStatus.REJECTED || (!!request.assignedWorkerId && request.assignedWorkerId !== worker.id);
     request.assignedWorkerId = worker.id;
@@ -48,8 +65,7 @@ export async function executeSubmitWork(
   actorAdminId?: number
 ): Promise<{ saved: RequestEntity; savedNotif: NotificationEntity; worker: WorkerEntity | null; submittingActorId?: number }> {
   return dataSource.transaction(async (manager) => {
-    const request = await manager.findOne(RequestEntity, { where: { id: requestId } });
-    if (!request) throw new NotFoundException(`Murojaat #${requestId} topilmadi`);
+    const request = await findForUpdate(manager, requestId);
 
     if (request.status === RequestStatus.COMPLETED) {
       throw new BadRequestException('Bu topshiriq allaqachon dispetcher tomonidan tasdiqlangan va yakunlangan!');
@@ -91,8 +107,7 @@ export async function executeVerifyWork(
   requestId: number
 ): Promise<{ saved: RequestEntity; worker: WorkerEntity | null; notifToEmit: NotificationEntity | null }> {
   return dataSource.transaction(async (manager) => {
-    const request = await manager.findOne(RequestEntity, { where: { id: requestId } });
-    if (!request) throw new NotFoundException(`Murojaat #${requestId} topilmadi`);
+    const request = await findForUpdate(manager, requestId);
     if (request.status !== RequestStatus.SUBMITTED) {
       throw new BadRequestException('Faqat xodim tozalash fotohisobotini yuklagan murojaatni qabul qilish mumkin');
     }
@@ -131,8 +146,14 @@ export async function executeRejectWork(
   actorAdminId?: number
 ): Promise<{ saved: RequestEntity; worker: WorkerEntity | null; notifsToEmit: NotificationEntity[] }> {
   return dataSource.transaction(async (manager) => {
-    const request = await manager.findOne(RequestEntity, { where: { id: requestId } });
-    if (!request) throw new NotFoundException(`Murojaat #${requestId} topilmadi`);
+    const request = await findForUpdate(manager, requestId);
+
+    if (request.status === RequestStatus.COMPLETED) {
+      throw new BadRequestException('Yakunlangan murojaatni rad etib bo‘lmaydi');
+    }
+    if (request.status === RequestStatus.REJECTED) {
+      throw new BadRequestException('Bu murojaat allaqachon rad etilgan');
+    }
 
     request.status = RequestStatus.REJECTED;
     request.rejectionReason = cleanReason;

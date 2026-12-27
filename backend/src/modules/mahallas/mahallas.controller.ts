@@ -15,6 +15,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AdminRole } from '../../database/entities/admin.entity';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtPayload } from '../auth/types/jwt-payload.type';
 
 @Controller('mahallas')
 export class MahallasController {
@@ -34,8 +36,8 @@ export class MahallasController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(AdminRole.SUPERADMIN, AdminRole.DISPATCHER)
-  async createMahalla(@Body() dto: CreateMahallaDto) {
-    return this.mahallasService.create(dto);
+  async createMahalla(@Body() dto: CreateMahallaDto, @CurrentUser() user: JwtPayload) {
+    return this.mahallasService.create(dto, user);
   }
 
   @Put(':id')
@@ -43,9 +45,10 @@ export class MahallasController {
   @Roles(AdminRole.SUPERADMIN, AdminRole.DISPATCHER)
   async updateMahalla(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateMahallaDto
+    @Body() dto: UpdateMahallaDto,
+    @CurrentUser() user: JwtPayload
   ) {
-    return this.mahallasService.update(id, dto);
+    return this.mahallasService.update(id, dto, user);
   }
 
   @Delete(':id')

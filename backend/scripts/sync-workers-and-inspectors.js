@@ -1,5 +1,5 @@
 const { Client } = require('pg');
-const bcrypt = require('bcryptjs');
+const { newAccountPassword } = require('./seed-password');
 
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
@@ -59,24 +59,25 @@ async function sync() {
       }
 
       // Create Admin account for Inspector
-      const pwdHash = await bcrypt.hash('Inspector2026!', 10);
       const adminCheck = await client.query('SELECT id FROM admins WHERE username = $1', [insp.username]);
       let adminId;
       if (adminCheck.rows.length > 0) {
         adminId = adminCheck.rows[0].id;
         await client.query(
           `UPDATE admins 
-           SET password_hash = $1, full_name = $2, phone = $3, job_title = 'Hudud nazoratchisi / Uchastka ustasi',
-               role = 'Inspector', district_id = $4, worker_id = $5, is_active = true, updated_at = NOW()
-           WHERE id = $6`,
-          [pwdHash, insp.fullName, insp.phone, districtId, workerId, adminId]
+           SET full_name = $1, phone = $2, job_title = 'Hudud nazoratchisi / Uchastka ustasi',
+               role = 'Inspector', district_id = $3, worker_id = $4, is_active = true, updated_at = NOW()
+           WHERE id = $5`,
+          [insp.fullName, insp.phone, districtId, workerId, adminId]
         );
       } else {
+        const created = await newAccountPassword();
+        console.log(`Yangi hisob (parol faqat bir marta ko‘rsatiladi): ${insp.username}  ${created.password}`);
         const adminIns = await client.query(
           `INSERT INTO admins (username, password_hash, full_name, phone, job_title, role, district_id, worker_id, is_active, created_at, updated_at)
            VALUES ($1, $2, $3, $4, 'Hudud nazoratchisi / Uchastka ustasi', 'Inspector', $5, $6, true, NOW(), NOW())
            RETURNING id`,
-          [insp.username, pwdHash, insp.fullName, insp.phone, districtId, workerId]
+          [insp.username, created.hash, insp.fullName, insp.phone, districtId, workerId]
         );
         adminId = adminIns.rows[0].id;
       }
@@ -96,7 +97,6 @@ async function sync() {
       const dr = drivers.rows[i];
       // Index per district
       const username = `driver${(i % 2) + 1}_${dr.dist_code}`;
-      const pwdHash = await bcrypt.hash('Driver2026!', 10);
 
       const adminCheck = await client.query('SELECT id FROM admins WHERE username = $1', [username]);
       let adminId;
@@ -104,17 +104,19 @@ async function sync() {
         adminId = adminCheck.rows[0].id;
         await client.query(
           `UPDATE admins 
-           SET password_hash = $1, full_name = $2, phone = $3, job_title = 'Maxsus texnika haydovchisi',
-               role = 'Driver', district_id = $4, worker_id = $5, is_active = true, updated_at = NOW()
-           WHERE id = $6`,
-          [pwdHash, dr.full_name, dr.phone, dr.district_id, dr.id, adminId]
+           SET full_name = $1, phone = $2, job_title = 'Maxsus texnika haydovchisi',
+               role = 'Driver', district_id = $3, worker_id = $4, is_active = true, updated_at = NOW()
+           WHERE id = $5`,
+          [dr.full_name, dr.phone, dr.district_id, dr.id, adminId]
         );
       } else {
+        const created = await newAccountPassword();
+        console.log(`Yangi hisob (parol faqat bir marta ko‘rsatiladi): ${username}  ${created.password}`);
         const adminIns = await client.query(
           `INSERT INTO admins (username, password_hash, full_name, phone, job_title, role, district_id, worker_id, is_active, created_at, updated_at)
            VALUES ($1, $2, $3, $4, 'Maxsus texnika haydovchisi', 'Driver', $5, $6, true, NOW(), NOW())
            RETURNING id`,
-          [username, pwdHash, dr.full_name, dr.phone, dr.district_id, dr.id]
+          [username, created.hash, dr.full_name, dr.phone, dr.district_id, dr.id]
         );
         adminId = adminIns.rows[0].id;
       }

@@ -2,19 +2,28 @@ import { Repository } from 'typeorm';
 import { RequestEntity } from '../../database/entities/request.entity';
 import { DistrictEntity } from '../../database/entities/district.entity';
 import { WorkerEntity } from '../../database/entities/worker.entity';
+import { countByMahalla } from './mahalla-counts';
+import { createdWithin, DateRange } from './date-range';
 
 export async function fetchDistrictCards(
   districtRepo: Repository<DistrictEntity>,
   requestRepo: Repository<RequestEntity>,
-  workerRepo: Repository<WorkerEntity>
+  workerRepo: Repository<WorkerEntity>,
+  range: DateRange,
+  onlyDistrictId?: number
 ) {
-  const allDistricts = await districtRepo.find({ where: { isActive: true }, order: { id: 'ASC' } });
+  const period = createdWithin(range);
+  const allDistricts = await districtRepo.find({
+    where: { isActive: true, ...(onlyDistrictId ? { id: onlyDistrictId } : {}) },
+    order: { id: 'ASC' }
+  });
   const districtStatsRaw = await requestRepo
     .createQueryBuilder('r')
     .select('r.district_id', 'districtId')
     .addSelect('COUNT(*)', 'total')
     .addSelect("COUNT(CASE WHEN r.status = 'completed' THEN 1 END)", 'completed')
     .addSelect("COUNT(CASE WHEN r.status IN ('new', 'in_progress', 'submitted') THEN 1 END)", 'active')
+    .where(period.condition, period.params)
     .groupBy('r.district_id')
     .getRawMany();
 
@@ -62,37 +71,48 @@ export async function fetchDistrictCards(
 export async function fetchTopNeighborhoodsAndWorkers(
   requestRepo: Repository<RequestEntity>,
   workerRepo: Repository<WorkerEntity>,
-  districtId?: number
+  range: DateRange,
+  districtId?: number,
+  mahallas: { id: number; districtId: number; name: string }[] = []
 ) {
+  const period = createdWithin(range);
   const topNeighborhoodsRaw = await requestRepo
     .createQueryBuilder('r')
     .leftJoin('r.district', 'd')
     .leftJoin('r.mahalla', 'm')
-    .select("COALESCE(r.mahalla_name, m.name, 'Boshqa')", 'name')
+    .select('r.district_id', 'districtId')
     .addSelect('COALESCE(d.name, \'Nomalum\')', 'districtName')
+    .addSelect('m.name', 'mahalla')
+    .addSelect('r.mahalla_name', 'typed')
     .addSelect('COUNT(*)', 'total')
     .addSelect("COUNT(CASE WHEN r.status IN ('new', 'in_progress', 'submitted') THEN 1 END)", 'active')
     .addSelect("COUNT(CASE WHEN r.status = 'completed' THEN 1 END)", 'completed')
     .where(districtId ? 'r.district_id = :districtId' : '1=1', { districtId })
-    .groupBy("COALESCE(r.mahalla_name, m.name, 'Boshqa')")
+    .andWhere(period.condition, period.params)
+    .groupBy('r.district_id')
     .addGroupBy('d.name')
-    .orderBy('total', 'DESC')
-    .limit(50)
+    .addGroupBy('m.name')
+    .addGroupBy('r.mahalla_name')
     .getRawMany();
 
-  const topNeighborhoods = topNeighborhoodsRaw.map((row, idx) => ({
-    id: idx + 1,
-    name: row.name,
-    districtName: row.districtName,
-    totalRequests: Number(row.total || 0),
-    activeRequests: Number(row.active || 0),
-    completedRequests: Number(row.completed || 0)
-  }));
+  // The dashboard builds its per-mahalla table from this list, so it must not stop at a short top.
+  const topNeighborhoods = countByMahalla(topNeighborhoodsRaw, mahallas)
+    .slice(0, 500)
+    .map((row, idx) => ({
+      id: idx + 1,
+      mahallaId: row.mahallaId,
+      name: row.name,
+      districtName: row.districtName,
+      totalRequests: row.total,
+      activeRequests: row.active,
+      completedRequests: row.completed
+    }));
 
   const topWorkersRaw = await workerRepo
     .createQueryBuilder('w')
     .leftJoin('w.district', 'd')
-    .leftJoin('w.assignedRequests', 'r')
+    // In the join, not in WHERE: a worker with nothing in the period stays in the list with zeros.
+    .leftJoin('w.assignedRequests', 'r', period.condition, period.params)
     .select('w.id', 'id')
     .addSelect('w.full_name', 'name')
     .addSelect('COALESCE(d.name, \'Nomalum\')', 'districtName')

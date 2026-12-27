@@ -11,7 +11,7 @@ import {
 } from './service-auth.helper';
 
 describe('service-auth.helper', () => {
-  const validKey = 'sec_tozahudud_61dddf234b6cfae8decf99047fb6c27bc7f7af8767376d65';
+  const validKey = 'test-only-dashboard-service-key-0000000000';
 
   describe('extractServiceCandidate', () => {
     it('should extract candidate from x-service-key header', () => {

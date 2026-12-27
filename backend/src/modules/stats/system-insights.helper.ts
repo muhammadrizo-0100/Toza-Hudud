@@ -1,4 +1,4 @@
-import { Repository, In } from 'typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
 import { RequestEntity } from '../../database/entities/request.entity';
 import { DistrictEntity } from '../../database/entities/district.entity';
 import { AdminEntity, AdminRole } from '../../database/entities/admin.entity';
@@ -6,6 +6,7 @@ import { MahallaEntity } from '../../database/entities/mahalla.entity';
 import { WorkerEntity } from '../../database/entities/worker.entity';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 import { fetchDistrictCards, fetchTopNeighborhoodsAndWorkers } from './system-insights-cards.helper';
+import { createdWithin, parseDateRange } from './date-range';
 
 export async function computeSystemInsights(
   requestRepo: Repository<RequestEntity>,
@@ -23,10 +24,12 @@ export async function computeSystemInsights(
       ? user.districtId
       : selectedDistrictId;
 
+  const range = parseDateRange(startDate, endDate);
+  const period = createdWithin(range);
+
   const qb = requestRepo.createQueryBuilder('r');
   if (districtId) qb.where('r.district_id = :districtId', { districtId });
-  if (startDate) qb.andWhere('r.created_at >= :startDate', { startDate: new Date(startDate) });
-  if (endDate) qb.andWhere('r.created_at <= :endDate', { endDate: new Date(endDate) });
+  qb.andWhere(period.condition, period.params);
 
   const countsRaw = await qb
     .select('COUNT(*)', 'total')
@@ -51,7 +54,7 @@ export async function computeSystemInsights(
     totalManagers,
     totalWorkers,
     totalVehicles,
-    totalNeighborhoods,
+    mahallas,
     uniqueClientsRaw,
     uniquePointsRaw
   ] = await Promise.all([
@@ -69,7 +72,7 @@ export async function computeSystemInsights(
       .where(districtId ? 'w.district_id = :districtId' : '1=1', { districtId })
       .andWhere("w.vehicle_number IS NOT NULL AND w.vehicle_number != ''")
       .getCount(),
-    mahallaRepo.count({ where: districtId ? { districtId } : undefined }),
+    mahallaRepo.find({ where: districtId ? { districtId } : undefined }),
     requestRepo
       .createQueryBuilder('r')
       .select('COUNT(DISTINCT(r.citizen_phone))', 'cnt')
@@ -82,11 +85,21 @@ export async function computeSystemInsights(
       .getRawOne<{ cnt: string }>()
   ]);
 
-  const districtCards = await fetchDistrictCards(districtRepo, requestRepo, workerRepo);
-  const { topNeighborhoods, topWorkers } = await fetchTopNeighborhoodsAndWorkers(requestRepo, workerRepo, districtId);
+  // A district's own staff see its card only; a SuperAdmin keeps every card even while filtering.
+  const ownDistrictId = user && user.role !== AdminRole.SUPERADMIN ? districtId : undefined;
+  const districtCards = await fetchDistrictCards(districtRepo, requestRepo, workerRepo, range, ownDistrictId);
+  const { topNeighborhoods, topWorkers } = await fetchTopNeighborhoodsAndWorkers(requestRepo, workerRepo, range, districtId, mahallas);
 
+  const createdAt =
+    range.start && range.end
+      ? Between(range.start, range.end)
+      : range.start
+        ? MoreThanOrEqual(range.start)
+        : range.end
+          ? LessThanOrEqual(range.end)
+          : undefined;
   const recentRequestsRaw = await requestRepo.find({
-    where: districtId ? { districtId } : undefined,
+    where: { ...(districtId ? { districtId } : {}), ...(createdAt ? { createdAt } : {}) },
     relations: ['district', 'mahalla'],
     order: { createdAt: 'DESC' },
     take: 6
@@ -110,7 +123,7 @@ export async function computeSystemInsights(
       totalManagers,
       totalWorkers,
       totalVehicles,
-      totalNeighborhoods,
+      totalNeighborhoods: mahallas.length,
       totalBuildings: Number(uniquePointsRaw?.cnt || 0),
       totalClients: Number(uniqueClientsRaw?.cnt || 0),
       totalRequests,
