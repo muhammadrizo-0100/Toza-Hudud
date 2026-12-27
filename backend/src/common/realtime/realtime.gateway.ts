@@ -3,18 +3,15 @@ import {
   WebSocketServer,
   SubscribeMessage,
   OnGatewayConnection,
-  OnGatewayDisconnect,
-  ConnectedSocket,
-  MessageBody
+  OnGatewayDisconnect
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
-
-export interface SubscriptionPayload {
-  role?: string;
-  districtId?: number | null;
-  adminId?: number | null;
-}
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { resolveJwtSecret } from '../../modules/auth/jwt-secret';
+import { JwtPayload } from '../../modules/auth/types/jwt-payload.type';
+import { AdminRole } from '../../database/entities/admin.entity';
 
 @WebSocketGateway({
   cors: {
@@ -28,37 +25,47 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   private readonly logger = new Logger(RealtimeGateway.name);
 
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService
+  ) {}
+
+  /**
+   * Live events carry citizens' data, so rooms are chosen from the verified login
+   * token only. Nothing the client says about its own role or district is used.
+   */
   handleConnection(client: Socket): void {
-    this.logger.log(`Client connected: ${client.id}`);
+    const user = this.verify(client.handshake.auth?.token);
+    if (!user) {
+      client.disconnect(true);
+      return;
+    }
+
+    if (user.role === AdminRole.SUPERADMIN) {
+      client.join('room:superadmin');
+    } else if (user.districtId && (user.role === AdminRole.MANAGER || user.role === AdminRole.DISPATCHER)) {
+      // Field staff get only what is addressed to them, not the whole district.
+      client.join(`room:district_${user.districtId}`);
+    }
+    client.join(`room:admin_${user.id}`);
+    this.logger.log(`Client ${client.id} connected: role=${user.role}, adminId=${user.id}`);
+  }
+
+  private verify(token: unknown): JwtPayload | null {
+    if (typeof token !== 'string' || !token) return null;
+    try {
+      const secret = resolveJwtSecret({
+        JWT_SECRET: this.configService.get<string>('JWT_SECRET'),
+        NODE_ENV: this.configService.get<string>('NODE_ENV')
+      });
+      return this.jwtService.verify<JwtPayload>(token, { secret });
+    } catch {
+      return null;
+    }
   }
 
   handleDisconnect(client: Socket): void {
     this.logger.log(`Client disconnected: ${client.id}`);
-  }
-
-  @SubscribeMessage('subscribe')
-  handleSubscribe(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() data: SubscriptionPayload
-  ): { status: string } {
-    const role = String(data?.role || '').toLowerCase();
-    const districtId = data?.districtId ? Number(data.districtId) : null;
-    const adminId = data?.adminId ? Number(data.adminId) : null;
-
-    if (role === 'superadmin') {
-      client.join('room:superadmin');
-    }
-
-    if (districtId) {
-      client.join(`room:district_${districtId}`);
-    }
-
-    if (adminId) {
-      client.join(`room:admin_${adminId}`);
-    }
-
-    this.logger.log(`Client ${client.id} subscribed: role=${role}, districtId=${districtId}, adminId=${adminId}`);
-    return { status: 'subscribed' };
   }
 
   @SubscribeMessage('ping')
