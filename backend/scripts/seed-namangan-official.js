@@ -1,5 +1,6 @@
 const { Client } = require('pg');
 const bcrypt = require('bcryptjs');
+const { newAccountPassword } = require('./seed-password');
 
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
@@ -116,7 +117,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_namangan_shahar',
-      password: 'NamanganShahar2026!',
       fullName: 'Mahmudov Ikromjon Odilovich',
       phone: '+998692271420',
       jobTitle: 'Toza Hudud DUK shahar filiali boshlig‘i'
@@ -142,7 +142,6 @@ const NAMANGAN_DISTRICTS = [
     polygon: DAVLATOBOD_POLYGON,
     manager: {
       username: 'manager_davlatobod',
-      password: 'Davlatobod2026!',
       fullName: 'Usmonov Rustam Zokirovich',
       phone: '+998692345511',
       jobTitle: 'Toza Hudud DUK Davlatobod filiali boshlig‘i'
@@ -177,7 +176,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_yangi_namangan',
-      password: 'YangiNamangan2026!',
       fullName: 'Qodirov Elyor Baxtiyorovich',
       phone: '+998692398822',
       jobTitle: 'Toza Hudud DUK Yangi Namangan filiali boshlig‘i'
@@ -211,7 +209,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_chust',
-      password: 'Chust2026!',
       fullName: 'Jo‘rayev Sherzodbek Sobirovich',
       phone: '+998694212301',
       jobTitle: 'Toza Hudud DUK Chust filiali boshlig‘i'
@@ -245,7 +242,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_kosonsoy',
-      password: 'Kosonsoy2026!',
       fullName: 'Aliyev Dilshodbek Tohirovich',
       phone: '+998696521405',
       jobTitle: 'Toza Hudud DUK Kosonsoy filiali boshlig‘i'
@@ -278,7 +274,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_chortoq',
-      password: 'Chortoq2026!',
       fullName: 'Rahmatullayev Jasur Erkinovich',
       phone: '+998694121919',
       jobTitle: 'Toza Hudud DUK Chortoq filiali boshlig‘i'
@@ -311,7 +306,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_pop',
-      password: 'Pop2026!',
       fullName: 'Xolmatov Otabek Shavkatovich',
       phone: '+998694321010',
       jobTitle: 'Toza Hudud DUK Pop filiali boshlig‘i'
@@ -343,7 +337,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_toraqorgon',
-      password: 'Toraqorgon2026!',
       fullName: 'Rasulov Mansurbek Ilhomovich',
       phone: '+998694421520',
       jobTitle: 'Toza Hudud DUK To‘raqo‘rg‘on filiali boshlig‘i'
@@ -375,7 +368,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_uchqorgon',
-      password: 'Uchqorgon2026!',
       fullName: 'Turg‘unov Sanjarbek Qobilovich',
       phone: '+998694622133',
       jobTitle: 'Toza Hudud DUK Uchqo‘rg‘on filiali boshlig‘i'
@@ -406,7 +398,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_uychi',
-      password: 'Uychi2026!',
       fullName: 'Karimov Botirjon Anvarovich',
       phone: '+998694821444',
       jobTitle: 'Toza Hudud DUK Uychi filiali boshlig‘i'
@@ -437,7 +428,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_mingbuloq',
-      password: 'Mingbuloq2026!',
       fullName: 'Sodiqov Farruxbek Nurmatovich',
       phone: '+998694521755',
       jobTitle: 'Toza Hudud DUK Mingbuloq filiali boshlig‘i'
@@ -468,7 +458,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_norin',
-      password: 'Norin2026!',
       fullName: 'Normatov Ulug‘bek Vosiljonovich',
       phone: '+998696121866',
       jobTitle: 'Toza Hudud DUK Norin filiali boshlig‘i'
@@ -499,7 +488,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_yangiqorgon',
-      password: 'Yangiqorgon2026!',
       fullName: 'Ahmadaliyev Oybek Ergashevich',
       phone: '+998696321977',
       jobTitle: 'Toza Hudud DUK Yangiqo‘rg‘on filiali boshlig‘i'
@@ -530,7 +518,6 @@ const NAMANGAN_DISTRICTS = [
     ],
     manager: {
       username: 'manager_namangan_tuman',
-      password: 'NamanganTuman2026!',
       fullName: 'Sobirov Doniyorbek Hamdamovich',
       phone: '+998692285188',
       jobTitle: 'Toza Hudud DUK Namangan tumani filiali boshlig‘i'
@@ -558,13 +545,17 @@ async function main() {
     // 1. SuperAdmin mavjudligini ta'minlash
     const superadminCheck = await client.query("SELECT id FROM admins WHERE username = 'admin'");
     if (superadminCheck.rows.length === 0) {
-      const superHash = await bcrypt.hash('admin123', 10);
+      const initialPassword = String(process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+      if (initialPassword.length < 12) {
+        throw new Error('INITIAL_ADMIN_PASSWORD (at least 12 characters) is required to create the SuperAdmin');
+      }
+      const superHash = await bcrypt.hash(initialPassword, 10);
       await client.query(
         `INSERT INTO admins (username, password_hash, full_name, phone, job_title, role, is_active, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, 'SuperAdmin', true, NOW(), NOW())`,
         ['admin', superHash, 'Bosh Boshqaruvchi (SuperAdmin)', '+998901234567', 'Tizim Bosh Administratori']
       );
-      console.log('👑 SuperAdmin yaratildi: admin / admin123');
+      console.log('👑 SuperAdmin yaratildi: admin (parol: INITIAL_ADMIN_PASSWORD)');
     } else {
       console.log('👑 SuperAdmin mavjud (saqlab qolindi)');
     }
@@ -621,21 +612,23 @@ async function main() {
 
       // Manager account check/insert
       const mgr = dist.manager;
-      const mgrHash = await bcrypt.hash(mgr.password, 10);
       const mgrCheck = await client.query('SELECT id FROM admins WHERE username = $1', [mgr.username]);
+      let managerPassword = '(o‘zgarmadi)';
 
       if (mgrCheck.rows.length > 0) {
         await client.query(
           `UPDATE admins 
-           SET password_hash = $1, full_name = $2, phone = $3, job_title = $4, role = 'Manager', district_id = $5, is_active = true, updated_at = NOW()
-           WHERE id = $6`,
-          [mgrHash, mgr.fullName, mgr.phone, mgr.jobTitle, distId, mgrCheck.rows[0].id]
+           SET full_name = $1, phone = $2, job_title = $3, role = 'Manager', district_id = $4, is_active = true, updated_at = NOW()
+           WHERE id = $5`,
+          [mgr.fullName, mgr.phone, mgr.jobTitle, distId, mgrCheck.rows[0].id]
         );
       } else {
+        const created = await newAccountPassword();
+        managerPassword = created.password;
         await client.query(
           `INSERT INTO admins (username, password_hash, full_name, phone, job_title, role, district_id, is_active, created_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, 'Manager', $6, true, NOW(), NOW())`,
-          [mgr.username, mgrHash, mgr.fullName, mgr.phone, mgr.jobTitle, distId]
+          [mgr.username, created.hash, mgr.fullName, mgr.phone, mgr.jobTitle, distId]
         );
       }
 
@@ -644,7 +637,7 @@ async function main() {
         code: dist.code,
         mahallaCount,
         managerUsername: mgr.username,
-        managerPassword: mgr.password,
+        managerPassword,
         managerFullName: mgr.fullName,
         phone: mgr.phone
       });
@@ -653,6 +646,9 @@ async function main() {
 
     await client.query('COMMIT');
     console.log('\n🎉 Barcha maʼlumotlar muvaffaqiyatli saqlandi!');
+    if (resultSummary.some((row) => row.managerPassword !== '(o‘zgarmadi)')) {
+      console.log('Yangi hisoblarning parollari faqat shu yerda bir marta ko‘rsatiladi, yozib oling:');
+    }
     console.log(JSON.stringify(resultSummary, null, 2));
   } catch (err) {
     await client.query('ROLLBACK');

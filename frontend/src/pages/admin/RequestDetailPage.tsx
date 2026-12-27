@@ -646,16 +646,6 @@ export const RequestDetailPage: React.FC<RequestDetailPageProps> = ({
                   >
                     {lang === 'oz' ? 'Ҳисобот юклаш (Бажарилди)' : 'Hisobot yuklash (Bajarildi)'}
                   </AppButton>
-
-                  <AppButton
-                    variant="danger"
-                    fullWidth
-                    startIcon={<HighlightOffOutlinedIcon />}
-                    onClick={() => setRejectModalOpen(true)}
-                    sx={{ py: 1 }}
-                  >
-                    {lang === 'oz' ? 'Муаммо ҳақида билдириш / Рад этиш' : 'Muammo haqida bildirish / Rad etish'}
-                  </AppButton>
                 </Stack>
               ) : (
                 <Stack spacing={2}>
@@ -672,16 +662,6 @@ export const RequestDetailPage: React.FC<RequestDetailPageProps> = ({
                       </Box>
                     </Stack>
                   </Box>
-
-                  <AppButton
-                    variant="secondary"
-                    fullWidth
-                    startIcon={<CameraAltOutlinedIcon />}
-                    onClick={() => setCompleteModalOpen(true)}
-                    sx={{ py: 1.1, fontSize: '0.88rem' }}
-                  >
-                    {lang === 'oz' ? 'Ҳисобот расмини алмаштириш' : 'Hisobot rasmini almashtirish'}
-                  </AppButton>
                 </Stack>
               )}
             </Stack>

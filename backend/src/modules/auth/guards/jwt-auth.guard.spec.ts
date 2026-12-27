@@ -9,7 +9,7 @@ import { AdminRole } from '../../../database/entities/admin.entity';
 import { JwtPayload } from '../types/jwt-payload.type';
 
 describe('JwtAuthGuard (Service Key & JWT)', () => {
-  const serviceKey = 'sec_tozahudud_61dddf234b6cfae8decf99047fb6c27bc7f7af8767376d65';
+  const serviceKey = 'test-only-dashboard-service-key-0000000000';
 
   function createMockContext(req: Partial<Request> & { user?: JwtPayload }): ExecutionContext {
     return {

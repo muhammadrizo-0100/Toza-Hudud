@@ -1,5 +1,5 @@
 const { Client } = require('pg');
-const bcrypt = require('bcryptjs');
+const { newAccountPassword } = require('./seed-password');
 
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
@@ -16,13 +16,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_namangan_shahar',
-        password: 'OpNamShahar1_2026!',
         fullName: 'Alimova Ziyoda Baxtiyorovna',
         phone: '+998692271421'
       },
       {
         username: 'operator2_namangan_shahar',
-        password: 'OpNamShahar2_2026!',
         fullName: 'Yuldashev Jasurbek Ravshanovich',
         phone: '+998692271422'
       }
@@ -46,13 +44,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_davlatobod',
-        password: 'OpDavlatobod1_2026!',
         fullName: 'Sobirova Shahlo Odilovna',
         phone: '+998692345512'
       },
       {
         username: 'operator2_davlatobod',
-        password: 'OpDavlatobod2_2026!',
         fullName: 'Mansurov Sardor Ilhomovich',
         phone: '+998692345513'
       }
@@ -76,13 +72,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_yangi_namangan',
-        password: 'OpYangiNam1_2026!',
         fullName: 'G‘aniyeva Madina Sherzodovna',
         phone: '+998692398823'
       },
       {
         username: 'operator2_yangi_namangan',
-        password: 'OpYangiNam2_2026!',
         fullName: 'Qosimov Umidjon Ikromovich',
         phone: '+998692398824'
       }
@@ -106,13 +100,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_chust',
-        password: 'OpChust1_2026!',
         fullName: 'Husanova Dilnoza Tohirovna',
         phone: '+998694212302'
       },
       {
         username: 'operator2_chust',
-        password: 'OpChust2_2026!',
         fullName: 'Sharipov Sanjar Shuhratovich',
         phone: '+998694212303'
       }
@@ -136,13 +128,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_kosonsoy',
-        password: 'OpKosonsoy1_2026!',
         fullName: 'Azizova Mohira Kamolovna',
         phone: '+998696521406'
       },
       {
         username: 'operator2_kosonsoy',
-        password: 'OpKosonsoy2_2026!',
         fullName: 'Mirzayev Asadbek Alisherovich',
         phone: '+998696521407'
       }
@@ -166,13 +156,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_chortoq',
-        password: 'OpChortoq1_2026!',
         fullName: 'Jalilova Nilufar Bahodirovna',
         phone: '+998694121920'
       },
       {
         username: 'operator2_chortoq',
-        password: 'OpChortoq2_2026!',
         fullName: 'Habibullayev Elyor Erkinovich',
         phone: '+998694121921'
       }
@@ -196,13 +184,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_pop',
-        password: 'OpPop1_2026!',
         fullName: 'Saidova Gulchehra Normatovna',
         phone: '+998694321011'
       },
       {
         username: 'operator2_pop',
-        password: 'OpPop2_2026!',
         fullName: 'Dadaxonov Akmal Rustamovich',
         phone: '+998694321012'
       }
@@ -226,13 +212,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_toraqorgon',
-        password: 'OpToraqorgon1_2026!',
         fullName: 'Qodirova Feruza Mansurovna',
         phone: '+998694421521'
       },
       {
         username: 'operator2_toraqorgon',
-        password: 'OpToraqorgon2_2026!',
         fullName: 'Tojiyev Nodirbek Otabekovich',
         phone: '+998694421522'
       }
@@ -256,13 +240,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_uchqorgon',
-        password: 'OpUchqorgon1_2026!',
         fullName: 'Xolmirzayeva Munira Sanjarovna',
         phone: '+998694622134'
       },
       {
         username: 'operator2_uchqorgon',
-        password: 'OpUchqorgon2_2026!',
         fullName: 'Mamatov Dostonbek Qobilovich',
         phone: '+998694622135'
       }
@@ -286,13 +268,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_uychi',
-        password: 'OpUychi1_2026!',
         fullName: 'Ismoilova Rayhona Botirovna',
         phone: '+998694821445'
       },
       {
         username: 'operator2_uychi',
-        password: 'OpUychi2_2026!',
         fullName: 'Nosirov Dilmurod Anvarovich',
         phone: '+998694821446'
       }
@@ -316,13 +296,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_mingbuloq',
-        password: 'OpMingbuloq1_2026!',
         fullName: 'Oripova Malika Farruxovna',
         phone: '+998694521756'
       },
       {
         username: 'operator2_mingbuloq',
-        password: 'OpMingbuloq2_2026!',
         fullName: 'Yoqubov Sarvarbek Nurmatovich',
         phone: '+998694521757'
       }
@@ -346,13 +324,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_norin',
-        password: 'OpNorin1_2026!',
         fullName: 'Rahmatova Dilorom Ulug‘bekovna',
         phone: '+998696121867'
       },
       {
         username: 'operator2_norin',
-        password: 'OpNorin2_2026!',
         fullName: 'Hojiyev Oybek Vosiljonovich',
         phone: '+998696121868'
       }
@@ -376,13 +352,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_yangiqorgon',
-        password: 'OpYangiqorgon1_2026!',
         fullName: 'Ergasheva Sevara Oybekovna',
         phone: '+998696321978'
       },
       {
         username: 'operator2_yangiqorgon',
-        password: 'OpYangiqorgon2_2026!',
         fullName: 'Murodov Shahzodbek Ergashevich',
         phone: '+998696321979'
       }
@@ -406,13 +380,11 @@ const STAFF_DATA = [
     operators: [
       {
         username: 'operator1_namangan_tuman',
-        password: 'OpNamTuman1_2026!',
         fullName: 'Komilova Gulnoza Doniyorovna',
         phone: '+998692285189'
       },
       {
         username: 'operator2_namangan_tuman',
-        password: 'OpNamTuman2_2026!',
         fullName: 'Hakimov Bekzod Hamdamovich',
         phone: '+998692285190'
       }
@@ -442,6 +414,7 @@ async function seed() {
 
     let opCreated = 0;
     let drCreated = 0;
+    const newAccounts = [];
 
     for (const item of STAFF_DATA) {
       // Find district ID by code
@@ -454,21 +427,22 @@ async function seed() {
 
       // 1. Operators -> admins table
       for (const op of item.operators) {
-        const passwordHash = await bcrypt.hash(op.password, 10);
         const existingAdmin = await client.query('SELECT id FROM admins WHERE username = $1', [op.username]);
         if (existingAdmin.rows.length > 0) {
           await client.query(
             `UPDATE admins
-             SET password_hash = $1, full_name = $2, phone = $3, job_title = $4, role = 'Dispatcher', district_id = $5, is_active = true, updated_at = NOW()
-             WHERE id = $6`,
-            [passwordHash, op.fullName, op.phone, `Toza Hudud DUK ${item.districtName} operatori`, districtId, existingAdmin.rows[0].id]
+             SET full_name = $1, phone = $2, job_title = $3, role = 'Dispatcher', district_id = $4, is_active = true, updated_at = NOW()
+             WHERE id = $5`,
+            [op.fullName, op.phone, `Toza Hudud DUK ${item.districtName} operatori`, districtId, existingAdmin.rows[0].id]
           );
         } else {
+          const created = await newAccountPassword();
           await client.query(
             `INSERT INTO admins (username, password_hash, full_name, phone, job_title, role, district_id, is_active, created_at, updated_at)
              VALUES ($1, $2, $3, $4, $5, 'Dispatcher', $6, true, NOW(), NOW())`,
-            [op.username, passwordHash, op.fullName, op.phone, `Toza Hudud DUK ${item.districtName} operatori`, districtId]
+            [op.username, created.hash, op.fullName, op.phone, `Toza Hudud DUK ${item.districtName} operatori`, districtId]
           );
+          newAccounts.push(`${op.username}  ${created.password}`);
         }
         opCreated++;
       }
@@ -497,6 +471,10 @@ async function seed() {
     }
 
     await client.query('COMMIT');
+    if (newAccounts.length) {
+      console.log('Yangi hisoblar (login  parol). Parollar faqat shu yerda bir marta ko‘rsatiladi:');
+      console.log(newAccounts.join('\n'));
+    }
     console.log(`\n🎉 Hammasi tayyor! Jami ${opCreated} ta operator va ${drCreated} ta haydovchi bazaga kiritildi.`);
   } catch (err) {
     await client.query('ROLLBACK');
